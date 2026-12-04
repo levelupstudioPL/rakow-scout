@@ -36582,5 +36582,166 @@
   "contract": 2029,
   "age": 22,
   "foot": "prawa"
+ },
+ "227010": {
+  "mv": 0.5,
+  "peak": 0.0,
+  "contract": 2029,
+  "age": 26,
+  "foot": "lewa"
+ },
+ "26568": {
+  "mv": 0.07,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 23,
+  "foot": "lewa"
+ },
+ "8690": {
+  "mv": 0.07,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 33,
+  "foot": "prawa"
+ },
+ "470315": {
+  "mv": 2.0,
+  "peak": 0.0,
+  "contract": 2030,
+  "age": 18,
+  "foot": "prawa"
+ },
+ "483573": {
+  "mv": 0.07,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 20,
+  "foot": null
+ },
+ "480658": {
+  "mv": 0.07,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 35,
+  "foot": "prawa"
+ },
+ "480667": {
+  "mv": 0.1,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 27,
+  "foot": null
+ },
+ "533436": {
+  "mv": 0.0,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 15,
+  "foot": "obunożny"
+ },
+ "131705": {
+  "mv": 0.1,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 31,
+  "foot": "prawa"
+ },
+ "549803": {
+  "mv": 0.12,
+  "peak": 0.0,
+  "contract": 0,
+  "age": 18,
+  "foot": null
+ },
+ "391739": {
+  "mv": 0.3,
+  "peak": 0.0,
+  "contract": 2026,
+  "age": 27,
+  "foot": "prawa"
+ },
+ "122701.00000000001": {
+  "mv": 3.0,
+  "peak": 0.0,
+  "contract": 2030,
+  "age": 22,
+  "foot": "prawa"
+ },
+ "8971": {
+  "mv": 0.12,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 30,
+  "foot": "prawa"
+ },
+ "135538": {
+  "mv": 0.5,
+  "peak": 0.0,
+  "contract": 2029,
+  "age": 23,
+  "foot": "prawa"
+ },
+ "449093": {
+  "mv": 0.6,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 18,
+  "foot": null
+ },
+ "368058": {
+  "mv": 0.1,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 28,
+  "foot": "prawa"
+ },
+ "121999": {
+  "mv": 1.0,
+  "peak": 0.0,
+  "contract": 2030,
+  "age": 23,
+  "foot": "prawa"
+ },
+ "438428": {
+  "mv": 0.1,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 18,
+  "foot": "obunożny"
+ },
+ "490016": {
+  "mv": 0.03,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 21,
+  "foot": "prawa"
+ },
+ "109041": {
+  "mv": 0.65,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 25,
+  "foot": "prawa"
+ },
+ "431681": {
+  "mv": 0.3,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 20,
+  "foot": "prawa"
+ },
+ "433181": {
+  "mv": 0.07,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 19,
+  "foot": "obunożny"
+ },
+ "485373": {
+  "mv": 0.12,
+  "peak": 0.0,
+  "contract": 2029,
+  "age": 20,
+  "foot": null
  }
 }
