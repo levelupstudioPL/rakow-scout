@@ -63,6 +63,14 @@ function leaguesIndex(leagues) {
 }
  
 // Poziom skorygowany o handicap ligi (mirror App.adjusted): raw + pctToRC(hc)*2
+// Zawodnik bez gry w BIEŻĄCYM sezonie (poniżej ~3 pełnych meczów). RC liczone jest z
+// sezonu bazowego, więc bez tej kontroli wysoko wypadali zawodnicy odstawieni od składu
+// (uwaga Rakowa: Skrbo). min_now == null = brak danych bieżącego sezonu → nie oceniamy.
+export const BENCH_MIN = 270;
+export function isBenched(p) {
+  return p && p.min_now != null && Number(p.min_now) < BENCH_MIN;
+}
+
 export function adjLevel(p, lgIdx) {
   const line = lineOfPos(p.pos);
   const lg = lgIdx[p.lg];
@@ -154,12 +162,17 @@ export function computePriorities(data, opts = {}) {
     const targets = pool
       .filter((p) => g.pos.includes(p.pos) && p.name && p.name !== "?" && !p.level_estimated)
       .filter((p) => !p.age || p.age <= targetMaxAge)
+      // budżet: tylko wycenieni w limicie (bez wyceny = nieznana cena → pomijamy przy limicie)
+      .filter((p) => opts.maxBudget == null || (num(p.mv) > 0 && num(p.mv) <= opts.maxBudget))
+      // nie proponujemy zawodników, którzy w BIEŻĄCYM sezonie nie grają (RC z zeszłego sezonu)
+      .filter((p) => !isBenched(p))
       .map((p) => ({ p, adj: adjLevel(p, lgIdx) }))
       .sort((a, b) => b.adj - a.adj)
       .slice(0, maxTargets)
       .map(({ p, adj }) => ({
         id: p.id, name: p.name, lg: p.lg, pos: p.pos, age: p.age || null,
         mv: num(p.mv), mv_src: p.mv_src || null, contract: p.contract || null, adj, coherence: num(p.coherence),
+        min_now: p.min_now ?? null, min_base: p.min_base ?? null, team_cur: p.team_cur || null,
       }));
  
     return {
@@ -226,6 +239,7 @@ export function computeOkazje(data, opts = {}) {
         raw: num(p.raw), adj: Math.round(adj),
         coherence: num(p.coherence), coherence_ref: p.coherence_ref || null,
         qPct: Math.round(qPct), pPct: Math.round(pPct), okazja, mv_src: p.mv_src || null,
+        min_now: p.min_now ?? null, min_base: p.min_base ?? null, team_cur: p.team_cur || null,
         vfm: num(p.mv) > 0 ? adj / num(p.mv) : 0,
         monthsLeft: contractMonthsLeft(p.contract, data),
         expiring: (() => { const m = contractMonthsLeft(p.contract, data); return m != null && m <= OKAZJA_WINDOW_M; })(),
@@ -251,6 +265,7 @@ export function computeExpiring(data, opts = {}) {
         id: p.id, name: p.name, lg: p.lg, pos: p.pos, age: p.age || null,
         mv: num(p.mv), mv_src: p.mv_src || null, contract: p.contract,
         adj: Math.round(adjLevel(p, lgIdx)), raw: num(p.raw),
+        min_now: p.min_now ?? null, min_base: p.min_base ?? null, team_cur: p.team_cur || null,
         monthsLeft: m,
         // okno okazji = ostatnie 9 miesięcy; „wolny" tylko gdy rok wygaśnięcia już minął
         // (umowa w roku bieżącym = jeszcze pod kontraktem — unikamy fałszywego „wolny").

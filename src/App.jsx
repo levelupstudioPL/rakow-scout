@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { computePriorities, computeOkazje, computeExpiring, computeRedFlags, computeStyleCorrelations, computeRecentValidation, adjLevel, contractMonthsLeft } from "./analytics.js";
+import { computePriorities, computeOkazje, computeExpiring, computeRedFlags, computeStyleCorrelations, computeRecentValidation, adjLevel, contractMonthsLeft, isBenched, BENCH_MIN } from "./analytics.js";
 
 // ============================ TOKENS ============================
 // Paleta „Apple clean" w barwach Rakowa — błękit wiodący + czerwień jako drugi
@@ -203,6 +203,68 @@ const ATTR_DEF = {
   "Jakość strzałów (xG/strzał)": "Średnie xG jednego strzału — z jak dobrych pozycji zawodnik strzela.",
 };
 const attrTitle = (label) => ATTR_DEF[label] || undefined;
+
+// ============ OCENY SKAUTINGU RAKOWA (A–D) ============
+// Skala klubu: A = koniecznie ściągnąć, B = pozytywna rekomendacja, C = opcja awaryjna,
+// D = rekomendacja negatywna. „R" = zawodnik Rakowa (np. wypożyczony). Źródło: mail
+// działu skautingu 12.2026. Dopisuj kolejne — dopasowanie po imieniu i nazwisku
+// (bez znaków diakrytycznych; pełne imiona z danych, np. „Olle Julius Samuelsson", też pasują).
+const SCOUT_GRADES = [
+  ["Naïm García", "A", "poza ligami w danych (Hiszpania)"], ["Olle Samuelsson", "A"], ["Yllan Okou", "A"],
+  ["Leo Rimac", "A"], ["Artur Shakh", "B"],
+  ["Sebastian Jarl", "A"], ["Nikodem Leśniak-Paduch", "B"], ["Rio Hillen", "A"], ["Ron Raci", "B"],
+  ["Malte Frejd Pålsson", "A"], ["Andrej Đurić", "A"], ["Philip Bonde", "A"],
+  ["Kacper Nowakowski", "R"], ["William Milovanović", "A"], ["Aksel Baran Potur", "A"], ["Tomáš Jelínek", "A"],
+  ["Daniel Braut", "B"],
+  ["Momoh Ibrahim Kamara", "A"], ["Oskar Fallenius", "A"],
+  ["Jan Mierzwa", "B"], ["Marcus Baggesen", "B"], ["Miska Ylitolva", "B"], ["Bartosz Martosz", "B"],
+  ["Marius Söderbäck", "B"],
+  ["Taha Ayari", "B"], ["Emil Tsenov", "B"],
+];
+const GRADE_META = {
+  A: { label: "A — koniecznie ściągnąć", col: "#1F9D55" }, B: { label: "B — pozytywna rekomendacja", col: "#3B82C4" },
+  C: { label: "C — opcja awaryjna", col: "#C9921E" }, D: { label: "D — rekomendacja negatywna", col: "#C2413B" },
+  R: { label: "Zawodnik Rakowa", col: "#7A8599" },
+};
+const _gFold = (x) => String(x || "").replace(/[đĐ]/g, "dj").replace(/[łŁ]/g, "l").normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]+/g, " ").trim();
+const _GRADE_TOK = SCOUT_GRADES.map(([n, g, note]) => ({ name: n, g, note, toks: _gFold(n).split(" ") }));
+const _gradeCache = new Map();
+function gradeOf(p) {
+  const nm = p && p.name; if (!nm) return null;
+  if (_gradeCache.has(nm)) return _gradeCache.get(nm);
+  const toks = new Set(_gFold(nm).split(" "));
+  const hit = _GRADE_TOK.find((e) => e.toks.every((t) => toks.has(t))) || null;
+  _gradeCache.set(nm, hit);
+  return hit;
+}
+// Minuty w BIEŻĄCYM sezonie (poziom/RC liczony jest z sezonu bazowego StatsBomb).
+function CurMin({ p, compact = false }) {
+  if (!p || p.min_now == null) return null;
+  const benched = isBenched(p);
+  const where = p.team_cur ? ` (${p.team_cur})` : "";
+  const title = benched
+    ? `W bieżącym sezonie ${p.min_now}′ — poziom liczony z poprzedniego sezonu${p.min_base ? ` (${p.min_base}′)` : ""}, więc może być nieaktualny. Zawodnik nie gra albo zmienił ligę na spoza danych.`
+    : `Minuty w bieżącym sezonie${where}. Poziom liczony z sezonu bazowego${p.min_base ? ` (${p.min_base}′)` : ""}.`;
+  return (
+    <span title={title} style={{ display: "inline-block", marginLeft: compact ? 4 : 6, fontSize: 10, fontWeight: 700,
+      padding: "1px 6px", borderRadius: 5, cursor: "help", verticalAlign: "middle",
+      color: benched ? "#fff" : C.steelHi, background: benched ? C.bad : "transparent",
+      border: `1px solid ${benched ? C.bad : C.line}` }}>
+      {benched ? `nie gra: ${p.min_now}′` : `${p.min_now}′ w sez.`}
+    </span>
+  );
+}
+function GradeBadge({ p, size = 11 }) {
+  const g = gradeOf(p); if (!g) return null;
+  const m = GRADE_META[g.g] || GRADE_META.R;
+  return (
+    <span title={`Ocena skautingu Rakowa: ${m.label}${g.note ? ` (${g.note})` : ""}`}
+      style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: size + 7, height: size + 7,
+        padding: "0 4px", borderRadius: 5, background: m.col, color: "#fff", fontSize: size, fontWeight: 800,
+        lineHeight: 1, marginLeft: 6, verticalAlign: "middle", cursor: "help", flexShrink: 0 }}>{g.g === "R" ? "RKS" : g.g}</span>
+  );
+}
 
 // ============================ LOGOWANIE / OCENY ============================
 // Wspólne hasło do aplikacji (NAMIASTKA — kod jest w bundlu, więc to miękka bramka,
@@ -466,9 +528,13 @@ export default function App() {
   // Wyszukiwarka ręczna: po nazwisku, w CAŁEJ puli (niezależnie od pozycji).
   const searchResults = useMemo(() => {
     if (!data || !query.trim()) return null;
-    const q = foldTxt(query);
+    // Dopasowanie po SŁOWACH (kolejność i środkowe imiona bez znaczenia): „Olle Samuelsson"
+    // znajduje „Olle Julius Samuelsson", „Đurić"/„Djuric"/„Duric" — to samo nazwisko.
+    const qt = _gFold(query).split(" ").filter(Boolean);
+    const hay = (nm) => { const f = _gFold(nm); return [f, f.replace(/dj/g, "d")]; };
+    const hit = (nm) => { const hs = hay(nm); return qt.every((t) => hs.some((h) => h.includes(t) || h.includes(t.replace(/dj/g, "d")))); };
     return data.pool
-      .filter((p) => !p.provisional && p.name && p.name !== "?" && foldTxt(p.name).includes(q))
+      .filter((p) => !p.provisional && p.name && p.name !== "?" && hit(p.name))
       .sort((a, b) => (Number(b.coherence) || 0) - (Number(a.coherence) || 0))
       .slice(0, 60);
   }, [data, query]);
@@ -1161,6 +1227,7 @@ function MatchView({ data, photoOf = () => null, sel, setSel, candidates, sortBy
                 <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                   <Crest id={data.meta && data.meta.ekstra_crests && p.team_now ? data.meta.ekstra_crests[p.team_now] : null} size={18} />
                   <span style={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name && p.name !== "?" ? p.name : p.lg}</span>
+                  <GradeBadge p={p} /><CurMin p={p} />
                 </div>
                 <div style={{ fontSize: 11, color: C.steel, marginTop: 2 }}>{p.lg} · {p.pos}{p.side ? `·${p.side}` : ""}{roleName(p) ? ` · ${roleName(p)}` : ""} · {p.age} lat · do {p.contract}{p.height ? <>{" · "}<span style={{ color: hGap ? C.warn : C.steel }} title={heightDelta != null ? `Różnica wzrostu vs ${sel.name}: ${heightDelta > 0 ? "+" : ""}${heightDelta} cm` : undefined}>{p.height} cm{heightDelta != null && heightDelta !== 0 ? ` (${heightDelta > 0 ? "+" : ""}${heightDelta})` : ""}</span></> : ""}{footLabel(p) ? ` · noga ${footLabel(p)}` : ""}</div>
                 {p.name && p.name !== "?" && (
@@ -1325,7 +1392,7 @@ function SearchView({ data, query, setQuery, searchResults, short, toggleShort, 
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                     <Crest id={crestId(p)} size={18} />
-                    <span style={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
+                    <span style={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span><GradeBadge p={p} /><CurMin p={p} />
                   </div>
                   <div style={{ fontSize: 11, color: C.steel, marginTop: 2 }}>{p.lg} · {p.pos}{p.side ? `·${p.side}` : ""}{roleName(p) ? ` · ${roleName(p)}` : ""} · {p.age} lat · do {p.contract}{p.height ? ` · ${p.height} cm` : ""}{footLabel(p) ? ` · noga ${footLabel(p)}` : ""}</div>
                   <a href={tmLink(p)} target="_blank" rel="noopener noreferrer"
@@ -1648,7 +1715,17 @@ function ShadowView({ data, photoOf = () => null, fmt, estimatePrice, matchScore
   const roleRec = (p) => (oppRec && p ? oppRec.byOurRole[roleKey(p)] : null);
   const recTint = (r) => (!r ? C.steel : r.kind === "atak" ? C.good : r.kind === "uwaga" ? C.warn : C.steel);
   const crestOf = (t) => (data.meta && data.meta.ekstra_crests ? data.meta.ekstra_crests[t] : null);
-  const [lineup, setLineup] = useState({});   // slotId -> playerId (ręczny wybór)
+  // Domyślna jedenastka wg sztabu (12.2026): Makuch–Emreli–Pieńko; Otieno–Kochergin–Repka–Carlos;
+  // Svarnas–Racovițan–Tudor; Karić. Dopasowanie po nazwisku — brak zawodnika = slot auto.
+  const [lineup, setLineup] = useState(() => {
+    const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").toLowerCase();
+    const find = (key) => { const k = fold(key); const p = squad.find((s) => fold(s.name).split(/\s+/).includes(k) || fold(s.name) === k); return p ? p.id : null; };
+    const want = { GK: "karic", LCB: "svarnas", CCB: "racovitan", RCB: "tudor", LWB: "otieno", LCM: "kochergin",
+      RCM: "repka", RWB: "carlos", LW: "makuch", ST: "emreli", RW: "pienko" };
+    const out = {};
+    Object.entries(want).forEach(([slot, key]) => { const id = find(key); if (id) out[slot] = id; });
+    return out;
+  });
   const [excluded, setExcluded] = useState([]);   // id zawodników wykluczonych ze składu (np. na wylocie)
   const [inserted, setInserted] = useState({});   // slotId -> true: wstaw cień (transfer) zamiast naszego zawodnika
   const toggleInsert = (id) => setInserted((m) => { const n = { ...m }; if (n[id]) delete n[id]; else n[id] = true; return n; });
@@ -2111,10 +2188,12 @@ const POS_LABEL = { GK: "Bramkarz", CB: "Środek obrony", WB: "Wahadło", WM: "P
 
 // ROLA MODELU (6 grup wg KPI Igora) — oś, na której liczone są RC i koherencja.
 // Etykieta czytelna dla skauta; klucz = pole player.role z data.json.
-const ROLE_LABEL = { "Bramka": "Bramka", "ŚO": "Środkowy obrońca", "Boczny": "Boczny / wahadło",
+// Nazewnictwo sztabu: „Wahadłowy" = systemy z trójką z tyłu (1-3-4-3 / 1-3-5-2),
+// „Skrzydłowy" = systemy z czwórką (1-4-3-3 / 1-4-2-3-1 / 1-4-4-2).
+const ROLE_LABEL = { "Bramka": "Bramka", "ŚO": "Środkowy obrońca", "Boczny": "Wahadłowy",
   "Skrzydłowy": "Skrzydłowy", "6-8": "Środek pola (6/8)", "10-9": "Ofensywa (10/9)" };
 // Awaryjne mapowanie (gdy starszy data.json bez pola role) — lustro ROLE_OF_POS z modelu.
-const ROLE_OF_POS = { GK: "Bramka", CB: "ŚO", WB: "Boczny", W: "Skrzydłowy", WM: "Skrzydłowy",
+const ROLE_OF_POS = { GK: "Bramka", CB: "ŚO", WB: "Boczny", W: "Skrzydłowy", WM: "Boczny",
   DM: "6-8", CM: "6-8", AM: "10-9", ST: "10-9" };
 const roleKey = (p) => (p && p.role) || (p && ROLE_OF_POS[p.pos]) || null;
 const roleName = (p) => { const k = roleKey(p); return k ? (ROLE_LABEL[k] || k) : null; };
@@ -2444,7 +2523,8 @@ function computeTeamProfile(players, labelsFor) {
 
 // Mapa opozycji na boisku: rola rywala -> rola Rakowa, która się z nią mierzy.
 // (skrzydło atakuje ich boczną obronę; nasze 10/9 grają przeciw ich środkowym obrońcom itd.)
-const OPP_OPPOSE = { "Skrzydłowy": "Boczny", "Boczny": "Skrzydłowy", "10-9": "ŚO", "ŚO": "10-9", "6-8": "6-8", "Bramka": "Bramka" };
+// W 3-4-3 nasz wahadłowy mierzy się zarówno z ich wahadłowym/bocznym, jak i skrzydłowym.
+const OPP_OPPOSE = { "Skrzydłowy": "Boczny", "Boczny": "Boczny", "10-9": "ŚO", "ŚO": "10-9", "6-8": "6-8", "Bramka": "Bramka" };
 const OPP_LINE_OF_ROLE = { "Bramka": "Bramka", "ŚO": "Obrona", "Boczny": "Obrona", "6-8": "Pomoc", "Skrzydłowy": "Pomoc", "10-9": "Atak" };
 
 // --- Konkretne wskazówki 1v1 (uwagi sztabu, D1) ---
@@ -3102,6 +3182,179 @@ function EventsView({ data, photoOf = () => null, setSel, setView }) {
   );
 }
 
+// ===================== PORÓWNANIE: DWA EDYTOWALNE BOISKA =====================
+// Prośba sztabu (12.2026): Raków vs rywal — wybór struktury i personalny wybór graczy.
+// x/y w % (y: 0 = bramka rywala / atak, 100 = własna bramka). pos = pozycje preferowane.
+const PITCH_FORMATIONS = {
+  "1-3-4-3": [
+    ["GK", "GK", 50, 91, ["GK"]], ["LCB", "LŚO", 26, 73, ["CB"]], ["CCB", "ŚO", 50, 76, ["CB"]], ["RCB", "PŚO", 74, 73, ["CB"]],
+    ["LWB", "LWB", 9, 47, ["WM", "WB"]], ["LCM", "ŚP", 37, 51, ["DM", "CM"]], ["RCM", "ŚP", 63, 51, ["CM", "DM"]], ["RWB", "PWB", 91, 47, ["WM", "WB"]],
+    ["LW", "LS", 22, 22, ["AM", "W"]], ["ST", "N", 50, 14, ["ST"]], ["RW", "PS", 78, 22, ["AM", "W"]],
+  ],
+  "1-3-5-2": [
+    ["GK", "GK", 50, 91, ["GK"]], ["LCB", "LŚO", 26, 73, ["CB"]], ["CCB", "ŚO", 50, 76, ["CB"]], ["RCB", "PŚO", 74, 73, ["CB"]],
+    ["LWB", "LWB", 9, 45, ["WM", "WB"]], ["LCM", "ŚP", 31, 50, ["CM", "DM"]], ["DM", "6", 50, 56, ["DM", "CM"]], ["RCM", "ŚP", 69, 50, ["CM", "DM"]], ["RWB", "PWB", 91, 45, ["WM", "WB"]],
+    ["LST", "N", 38, 16, ["ST", "AM"]], ["RST", "N", 62, 16, ["ST", "AM"]],
+  ],
+  "1-4-3-3": [
+    ["GK", "GK", 50, 91, ["GK"]], ["LB", "LO", 12, 68, ["WB", "WM"]], ["LCB", "LŚO", 37, 74, ["CB"]], ["RCB", "PŚO", 63, 74, ["CB"]], ["RB", "PO", 88, 68, ["WB", "WM"]],
+    ["DM", "6", 50, 56, ["DM"]], ["LCM", "8", 32, 45, ["CM", "DM"]], ["RCM", "8", 68, 45, ["CM", "AM"]],
+    ["LW", "LS", 14, 20, ["W", "AM", "WM"]], ["ST", "N", 50, 14, ["ST"]], ["RW", "PS", 86, 20, ["W", "AM", "WM"]],
+  ],
+  "1-4-2-3-1": [
+    ["GK", "GK", 50, 91, ["GK"]], ["LB", "LO", 12, 68, ["WB", "WM"]], ["LCB", "LŚO", 37, 74, ["CB"]], ["RCB", "PŚO", 63, 74, ["CB"]], ["RB", "PO", 88, 68, ["WB", "WM"]],
+    ["LDM", "6", 37, 55, ["DM", "CM"]], ["RDM", "6", 63, 55, ["DM", "CM"]],
+    ["LW", "LS", 15, 30, ["W", "WM", "AM"]], ["AM", "10", 50, 33, ["AM", "CM"]], ["RW", "PS", 85, 30, ["W", "WM", "AM"]], ["ST", "N", 50, 13, ["ST"]],
+  ],
+  "1-4-4-2": [
+    ["GK", "GK", 50, 91, ["GK"]], ["LB", "LO", 12, 68, ["WB", "WM"]], ["LCB", "LŚO", 37, 74, ["CB"]], ["RCB", "PŚO", 63, 74, ["CB"]], ["RB", "PO", 88, 68, ["WB", "WM"]],
+    ["LM", "LP", 13, 42, ["W", "WM"]], ["LCM", "ŚP", 38, 49, ["CM", "DM"]], ["RCM", "ŚP", 62, 49, ["CM", "DM"]], ["RM", "PP", 87, 42, ["W", "WM"]],
+    ["LST", "N", 38, 15, ["ST", "AM"]], ["RST", "N", 62, 15, ["ST", "AM"]],
+  ],
+};
+const PITCH_LINE_OF = (y) => (y >= 85 ? "Bramka" : y >= 60 ? "Obrona" : y >= 36 ? "Pomoc" : "Atak");
+const _pitchSlots = (f) => (PITCH_FORMATIONS[f] || PITCH_FORMATIONS["1-3-4-3"]).map(([id, label, x, y, pos]) => ({ id, label, x, y, pos, line: PITCH_LINE_OF(y) }));
+const _plRC = (p) => (p ? (typeof p.rc === "number" && !p.rc_estimated ? p.rc : (typeof p.raw === "number" && !p.level_estimated ? p.raw : null)) : null);
+// Automatyczne obsadzenie: najwyższe RC na pozycji preferowanej, potem alternatywnej.
+function autoFillPitch(formation, players, base = {}) {
+  const used = new Set(Object.values(base).filter(Boolean));
+  const out = { ...base };
+  const order = _pitchSlots(formation).slice().sort((a, b) => a.pos.length - b.pos.length);
+  for (const sl of order) {
+    if (out[sl.id] && players.some((p) => p.id === out[sl.id])) continue;
+    const free = players.filter((p) => !used.has(p.id));
+    let best = null;
+    for (const pos of sl.pos) {
+      const c = free.filter((p) => p.pos === pos || (p.alt_pos || []).includes(pos)).sort((a, b) => (_plRC(b) ?? -1) - (_plRC(a) ?? -1));
+      if (c.length) { best = c[0]; break; }
+    }
+    if (best) { out[sl.id] = best.id; used.add(best.id); } else delete out[sl.id];
+  }
+  return out;
+}
+const PITCH_KEY = "rk_compare_pitch_v1";
+function usePitchState(team, players, defFormation, seed = null) {
+  const load = () => { try { const all = JSON.parse(localStorage.getItem(PITCH_KEY) || "{}"); return all[team] || null; } catch (e) { return null; } };
+  const [st, setSt] = useState(() => load());
+  useEffect(() => { setSt(load()); }, [team]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const formation = (st && st.formation) || defFormation;
+  const baseLu = (st && st.lineup) || (!st && seed && formation === defFormation ? seed : {});
+  const lineup = useMemo(() => autoFillPitch(formation, players, baseLu), [formation, players, st, seed]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const save = (next) => {
+    setSt(next);
+    try { const all = JSON.parse(localStorage.getItem(PITCH_KEY) || "{}"); all[team] = next; localStorage.setItem(PITCH_KEY, JSON.stringify(all)); } catch (e) { /* brak storage */ }
+  };
+  return {
+    formation, lineup,
+    setFormation: (f) => save({ formation: f, lineup: {} }),
+    setSlot: (slotId, pid) => {
+      const lu = { ...lineup };
+      Object.keys(lu).forEach((k) => { if (lu[k] === pid && k !== slotId) delete lu[k]; });   // zawodnik tylko raz
+      if (pid) lu[slotId] = pid; else delete lu[slotId];
+      save({ formation, lineup: lu });
+    },
+    reset: () => { setSt(null); try { const all = JSON.parse(localStorage.getItem(PITCH_KEY) || "{}"); delete all[team]; localStorage.setItem(PITCH_KEY, JSON.stringify(all)); } catch (e) { /* brak storage */ } },
+  };
+}
+function PitchEditor({ title, crest, players, ps, accent }) {
+  const slots = _pitchSlots(ps.formation);
+  const byId = Object.fromEntries(players.map((p) => [p.id, p]));
+  const sur = (nm) => { const t = String(nm || "").trim().split(/\s+/); return t.length > 1 ? t[t.length - 1] : t[0]; };
+  const sel = { background: C.panel2, color: C.bone, border: `1px solid ${C.line}`, borderRadius: 7, padding: "4px 6px", fontSize: 11.5, width: "100%", minWidth: 0 };
+  const optsFor = (sl) => {
+    const pref = players.filter((p) => sl.pos.includes(p.pos)).sort((a, b) => (_plRC(b) ?? -1) - (_plRC(a) ?? -1));
+    const rest = players.filter((p) => !sl.pos.includes(p.pos)).sort((a, b) => String(a.pos).localeCompare(String(b.pos)) || (_plRC(b) ?? -1) - (_plRC(a) ?? -1));
+    return [pref, rest];
+  };
+  const xi = slots.map((sl) => ({ sl, p: byId[ps.lineup[sl.id]] || null }));
+  const rcs = xi.map((x) => _plRC(x.p)).filter((v) => v != null);
+  const avg = rcs.length ? Math.round(rcs.reduce((a, b) => a + b, 0) / rcs.length) : null;
+  return (
+    <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: "12px 12px 14px", minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        {crest}
+        <b style={{ fontSize: 14, color: C.bone, flex: 1, minWidth: 120 }}>{title}</b>
+        <select value={ps.formation} onChange={(e) => ps.setFormation(e.target.value)} style={{ ...sel, width: "auto", fontSize: 12.5, padding: "5px 8px" }}>
+          {Object.keys(PITCH_FORMATIONS).map((f) => <option key={f} value={f}>{f}</option>)}
+        </select>
+        <button onClick={ps.reset} title="Przywróć automatyczne ustawienie" style={{ background: "transparent", color: C.steelHi, border: `1px solid ${C.line}`, borderRadius: 7, padding: "5px 9px", fontSize: 11.5, cursor: "pointer" }}>Auto</button>
+      </div>
+      <div style={{ position: "relative", width: "100%", aspectRatio: "10 / 12",
+        background: "repeating-linear-gradient(180deg,#1f8a47 0,#1f8a47 8.33%,#1a7d3f 8.33%,#1a7d3f 16.66%)",
+        border: "2px solid rgba(255,255,255,0.45)", borderRadius: 12, overflow: "hidden", boxShadow: "inset 0 0 50px rgba(0,0,0,0.3)" }}>
+        <div style={{ position: "absolute", left: 0, right: 0, top: "50%", height: 2, background: "rgba(255,255,255,0.5)" }} />
+        <div style={{ position: "absolute", left: "50%", top: "50%", width: "22%", aspectRatio: "1", transform: "translate(-50%,-50%)", border: "2px solid rgba(255,255,255,0.45)", borderRadius: "50%" }} />
+        <div style={{ position: "absolute", left: "24%", right: "24%", top: 0, height: "15%", border: "2px solid rgba(255,255,255,0.45)", borderTop: "none" }} />
+        <div style={{ position: "absolute", left: "24%", right: "24%", bottom: 0, height: "15%", border: "2px solid rgba(255,255,255,0.45)", borderBottom: "none" }} />
+        {xi.map(({ sl, p }) => {
+          const rc = _plRC(p);
+          return (
+            <div key={sl.id} style={{ position: "absolute", left: `${sl.x}%`, top: `${sl.y}%`, transform: "translate(-50%,-50%)",
+              display: "flex", flexDirection: "column", alignItems: "center", gap: 2, width: "22%", pointerEvents: "none" }}>
+              <div style={{ width: 30, height: 30, borderRadius: "50%", background: p ? accent : "rgba(0,0,0,0.35)",
+                border: "2px solid rgba(255,255,255,0.85)", display: "flex", alignItems: "center", justifyContent: "center",
+                color: "#fff", fontSize: 11, fontWeight: 800 }} className="mono">{rc != null ? rc : (p ? "b.d." : sl.label)}</div>
+              <div style={{ background: "rgba(8,16,30,0.78)", color: "#fff", fontSize: 10.5, fontWeight: 600, borderRadius: 5,
+                padding: "1px 5px", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {p ? sur(p.name) : "—"}</div>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))", gap: "6px 8px", marginTop: 10 }}>
+        {slots.map((sl) => {
+          const [pref, rest] = optsFor(sl);
+          const o = (p) => <option key={p.id} value={p.id}>{p.name} · {p.pos}{_plRC(p) != null ? ` · ${_plRC(p)}` : ""}</option>;
+          return (
+            <label key={sl.id} style={{ display: "grid", gridTemplateColumns: "38px 1fr", alignItems: "center", gap: 5, fontSize: 10.5, color: C.steel }}>
+              <span className="mono" style={{ fontWeight: 700 }}>{sl.label}</span>
+              <select value={ps.lineup[sl.id] || ""} onChange={(e) => ps.setSlot(sl.id, e.target.value || null)} style={sel}>
+                <option value="">— pusto —</option>
+                {pref.length > 0 && <optgroup label="Pozycja">{pref.map(o)}</optgroup>}
+                {rest.length > 0 && <optgroup label="Inni">{rest.map(o)}</optgroup>}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+      <div style={{ marginTop: 9, fontSize: 11.5, color: C.steelHi }}>
+        Średnie RC wyjściowej jedenastki: <b className="disp" style={{ color: avg != null ? tierColor(avg) : C.steel, fontSize: 15 }}>{avg ?? "—"}</b>
+        <span style={{ color: C.steel }}> ({rcs.length}/{slots.length} z RC)</span>
+      </div>
+    </div>
+  );
+}
+function PitchCompare({ A, B }) {
+  const lineAvg = (side) => {
+    const out = {};
+    _pitchSlots(side.ps.formation).forEach((sl) => {
+      const p = side.players.find((x) => x.id === side.ps.lineup[sl.id]); const v = _plRC(p);
+      if (v != null) (out[sl.line] = out[sl.line] || []).push(v);
+    });
+    return Object.fromEntries(Object.entries(out).map(([k, xs]) => [k, Math.round(xs.reduce((a, b) => a + b, 0) / xs.length)]));
+  };
+  const a = lineAvg(A), b = lineAvg(B);
+  const rows = ["Bramka", "Obrona", "Pomoc", "Atak"].filter((k) => a[k] != null || b[k] != null);
+  if (!rows.length) return null;
+  return (
+    <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: "12px 16px", marginTop: 10 }}>
+      <div className="cond" style={{ fontSize: 11, letterSpacing: ".05em", color: C.steel, fontWeight: 640, marginBottom: 8 }}>Linie na boisku — średnie RC ustawionych zawodników</div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 70px 70px 70px", gap: "6px 10px", fontSize: 12.5, alignItems: "center" }}>
+        <span /><b style={{ textAlign: "right", color: C.steelHi, fontSize: 11 }}>{A.short}</b><b style={{ textAlign: "right", color: C.steelHi, fontSize: 11 }}>{B.short}</b><b style={{ textAlign: "right", color: C.steel, fontSize: 11 }}>różnica</b>
+        {rows.map((k) => {
+          const d = a[k] != null && b[k] != null ? a[k] - b[k] : null;
+          return [
+            <span key={k + "l"} style={{ color: C.bone }}>{k === "Pomoc" ? "Środek pola" : k}</span>,
+            <span key={k + "a"} className="disp" style={{ textAlign: "right", color: a[k] != null ? tierColor(a[k]) : C.steel }}>{a[k] ?? "—"}</span>,
+            <span key={k + "b"} className="disp" style={{ textAlign: "right", color: b[k] != null ? tierColor(b[k]) : C.steel }}>{b[k] ?? "—"}</span>,
+            <span key={k + "d"} className="mono" style={{ textAlign: "right", fontWeight: 700, color: d == null ? C.steel : d >= 4 ? C.good : d <= -4 ? C.bad : C.warn }}>{d == null ? "—" : `${d > 0 ? "+" : ""}${d}`}</span>,
+          ];
+        })}
+      </div>
+    </div>
+  );
+}
+
 function CompareView({ data }) {
   const BASE = "Ekstraklasa (PL)";
   const RAKOW = "Raków Częstochowa";
@@ -3131,6 +3384,19 @@ function CompareView({ data }) {
     }
     return pool.filter((p) => p.lg === BASE && teamOf(p) === team);
   };
+  // Boisko: Raków = cała kadra (bez wypożyczonych), rywal = zawodnicy z danymi.
+  const pitchPlayersOf = (team) => (isRakowTeam(team) ? squad.filter((s) => !s.loaned) : pool.filter((p) => p.lg === BASE && teamOf(p) === team));
+  const pitchA = useMemo(() => pitchPlayersOf(teamA), [teamA, pool, squad]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const pitchB = useMemo(() => pitchPlayersOf(teamB), [teamB, pool, squad]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const rakowSeed = useMemo(() => {
+    const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").toLowerCase();
+    const want = { GK: "karic", LCB: "svarnas", CCB: "racovitan", RCB: "tudor", LWB: "otieno", LCM: "kochergin", RCM: "repka", RWB: "carlos", LW: "makuch", ST: "emreli", RW: "pienko" };
+    const out = {};
+    Object.entries(want).forEach(([sl, k]) => { const p = squad.find((x) => fold(x.name).split(/\s+/).includes(k)); if (p) out[sl] = p.id; });
+    return out;
+  }, [squad]);
+  const psA = usePitchState(teamA, pitchA, isRakowTeam(teamA) ? "1-3-4-3" : "1-4-2-3-1", isRakowTeam(teamA) ? rakowSeed : null);
+  const psB = usePitchState(teamB, pitchB, isRakowTeam(teamB) ? "1-3-4-3" : "1-4-2-3-1", isRakowTeam(teamB) ? rakowSeed : null);
   const nA = useMemo(() => playersOf(teamA).length, [teamA, pool, squad]);
   const nB = useMemo(() => playersOf(teamB).length, [teamB, pool, squad]);
   const profA = useMemo(() => computeTeamProfile(playersOf(teamA), labelsFor), [teamA, pool, squad]);
@@ -3170,6 +3436,17 @@ function CompareView({ data }) {
         <span>{nA} zaw. w danych{isRakowTeam(teamA) ? " (skład)" : ""}</span><span />
         <span style={{ textAlign: "right" }}>{nB} zaw. w danych{isRakowTeam(teamB) ? " (skład)" : ""}</span>
       </div>
+
+      <SectionLabel>Ustawienie na boisku — struktura i personalia</SectionLabel>
+      <div style={{ fontSize: 12, color: C.steel, margin: "-2px 0 10px", lineHeight: 1.5, maxWidth: 860 }}>
+        Wybierz strukturę i zawodnika na każdą pozycję (lista pod boiskiem). Puste pola uzupełniają się automatycznie najwyższym RC na pozycji. U rywala do wyboru są zawodnicy z danymi StatsBomb (bez nich pozycja może zostać pusta). Ustawienie zapisuje się w tej przeglądarce osobno dla każdej drużyny; „Auto" przywraca ustawienie domyślne. Kółko = RC zawodnika (Raków: RC ze składu, rywal: RC z danych ligi).
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))", gap: 12 }}>
+        <PitchEditor title={teamA} crest={crestOf(teamA) ? <Crest id={crestOf(teamA)} size={20} /> : null} players={pitchA} ps={psA} accent={C.red} />
+        <PitchEditor title={teamB} crest={crestOf(teamB) ? <Crest id={crestOf(teamB)} size={20} /> : null} players={pitchB} ps={psB} accent="#B4453A" />
+      </div>
+      <PitchCompare A={{ ps: psA, players: pitchA, short: (teamA || "").split(" ")[0] }} B={{ ps: psB, players: pitchB, short: (teamB || "").split(" ")[0] }} />
+      <div style={{ height: 8 }} />
 
       {(!profA || !profB) ? (
         <div style={{ marginTop: 8, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 11,
@@ -4145,8 +4422,10 @@ const sevColor = (s) => (s === "high" ? C.redHi : s === "med" ? C.warn : C.steel
 
 // ============================ PRIORYTETY TRANSFEROWE ============================
 function PrioritiesView({ data, setSel, setView, fmt }) {
-  const { rows, hasContract, hasAge } = useMemo(() => computePriorities(data), [data]);
   const [maxBudget, setMaxBudget] = useState(50);   // 50 = bez limitu (jak budżet cienia)
+  // Budżet filtruje pulę PRZED wyborem najlepszych kandydatów — wcześniej filtr działał
+  // dopiero na gotowej czwórce (zwykle najdroższej), więc w budżecie lista była pusta.
+  const { rows, hasContract, hasAge } = useMemo(() => computePriorities(data, { maxBudget: maxBudget >= 50 ? null : maxBudget }), [data, maxBudget]);
   const inBudget = (t) => maxBudget >= 50 || !(Number(t.mv) > 0) || Number(t.mv) <= maxBudget;
   const jump = (squadId) => { const s = data.squad.find((x) => x.id === squadId); if (s) { setSel(s); setView("match"); } };
   const uColor = (u) => (u >= 30 ? C.redHi : u >= 15 ? C.warn : C.steel);
@@ -4233,7 +4512,7 @@ function PrioritiesView({ data, setSel, setView, fmt }) {
                     <div key={t.id} style={{ display: "grid", gridTemplateColumns: "1.4fr 0.6fr 0.7fr auto", gap: 10,
                       alignItems: "center", fontSize: 12.5 }}>
                       <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        <b style={{ fontWeight: 600 }}>{t.name}</b>
+                        <b style={{ fontWeight: 600 }}>{t.name}</b><GradeBadge p={t} size={10} />
                         <span style={{ color: C.steel }}> · {t.lg}{t.age ? ` · ${t.age} lat` : ""}</span>
                       </div>
                       <div><span className="disp" style={{ fontSize: 16 }}>{t.adj}</span><span style={{ fontSize: 9, color: C.steel }}> poz.</span></div>
@@ -4266,14 +4545,20 @@ function OkazjeView({ data, fmt, short, toggleShort, setSel, setView }) {
   const [tab, setTab] = useState("okazje");     // okazje | expiring
   const [posF, setPosF] = useState("all");
   const [minLevel, setMinLevel] = useState(55);
-  const [maxAge, setMaxAge] = useState(32);     // domyślnie ≤32 (ustalenie ze spotkania)
+  // Okazje: wyłącznie zawodnicy do 30 lat (prośba Rakowa 12.2026) — suwak zawęża w dół.
+  const OKAZJE_AGE_CAP = 30;
+  const [maxAge, setMaxAge] = useState(OKAZJE_AGE_CAP);
   const [expOnly, setExpOnly] = useState(false); // tylko wygasające kontrakty (w zakł. Okazje)
+  const [hideBenched, setHideBenched] = useState(true);   // ukryj niegrających w bieżącym sezonie
+  const [gradedOnly, setGradedOnly] = useState(false);    // tylko ocenieni przez skauting Rakowa
   const okazje = useMemo(() => computeOkazje(data, { minLevel }), [data, minLevel]);
   const expiring = useMemo(() => computeExpiring(data, { minLevel }), [data, minLevel]);
   const positions = useMemo(() => [...new Set(data.pool.map((p) => p.pos))].filter(Boolean).sort(), [data]);
   const base = tab === "okazje" ? okazje : expiring;
   const rows = base.filter((r) => (posF === "all" || r.pos === posF)
-    && (!r.age || r.age <= maxAge)
+    && (!r.age || r.age <= Math.min(maxAge, OKAZJE_AGE_CAP))
+    && (!hideBenched || !isBenched(r))
+    && (!gradedOnly || gradeOf(r))
     && (tab !== "okazje" || !expOnly || r.expiring)).slice(0, 60);
   const oColor = (o) => (o >= 40 ? C.good : o >= 15 ? C.proxy : o >= -15 ? C.steelHi : C.bad);
   const chip = (on) => ({ background: on ? C.red : "transparent", color: on ? "#fff" : C.steel,
@@ -4306,8 +4591,8 @@ function OkazjeView({ data, fmt, short, toggleShort, setSel, setView }) {
             <input type="range" min={0} max={90} value={minLevel} onChange={(e) => setMinLevel(+e.target.value)} style={{ width: "100%", accentColor: C.red }} />
           </div>
           <div>
-            <FLabel>Maks. wiek: <b style={{ color: C.bone }}>{maxAge >= 45 ? "bez limitu" : `${maxAge} lat`}</b></FLabel>
-            <input type="range" min={17} max={45} value={maxAge} onChange={(e) => setMaxAge(+e.target.value)} style={{ width: "100%", accentColor: C.red }} />
+            <FLabel>Maks. wiek: <b style={{ color: C.bone }}>{`${maxAge} lat`}</b> <span style={{ color: C.steel }}>(Okazje: do {OKAZJE_AGE_CAP})</span></FLabel>
+            <input type="range" min={17} max={OKAZJE_AGE_CAP} value={maxAge} onChange={(e) => setMaxAge(+e.target.value)} style={{ width: "100%", accentColor: C.red }} />
           </div>
           {tab === "okazje" && (
             <div style={{ display: "flex", alignItems: "flex-end" }}>
@@ -4317,6 +4602,16 @@ function OkazjeView({ data, fmt, short, toggleShort, setSel, setView }) {
               </button>
             </div>
           )}
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 6, flexWrap: "wrap" }}>
+            <button onClick={() => setHideBenched((v) => !v)} style={chip(hideBenched)}
+              title={`Ukryj zawodników, którzy w bieżącym sezonie zagrali mniej niż ${BENCH_MIN}′ (poziom liczony z poprzedniego sezonu)`}>
+              {hideBenched ? "✓ " : ""}tylko grający w tym sezonie
+            </button>
+            <button onClick={() => setGradedOnly((v) => !v)} style={chip(gradedOnly)}
+              title="Pokaż tylko zawodników ocenionych przez skauting Rakowa (A–D)">
+              {gradedOnly ? "✓ " : ""}tylko ocenieni przez skauting
+            </button>
+          </div>
         </div>
       </div>
 
@@ -4332,7 +4627,7 @@ function OkazjeView({ data, fmt, short, toggleShort, setSel, setView }) {
             borderRadius: 12, padding: "14px 18px", display: "grid",
             gridTemplateColumns: "1.5fr 0.7fr 0.9fr 1fr auto", gap: 14, alignItems: "center" }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{r.name}</div>
+              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{r.name}<GradeBadge p={r} /><CurMin p={r} /></div>
               <div style={{ fontSize: 11, color: C.steel, marginTop: 2 }}>
                 {r.lg} · {r.pos}{r.age ? ` · ${r.age} lat` : ""} · do {r.contract || "?"}{monthsLabel(r.monthsLeft, r.free) ? ` · ${monthsLabel(r.monthsLeft, r.free)}` : ""}
                 {r.free ? <span style={{ color: C.good }}> · wolny</span> : (r.expiring && <span style={{ color: C.warn }}> · wygasa</span>)}
@@ -5974,8 +6269,8 @@ function ProblemsView({ data }) {
       x.p.profile_pos.forEach((z, i) => { if (typeof z === "number" && _phaseOf(L[i]) === phase && (worst == null || z < worst.z)) worst = { label: L[i], z }; });
       return { ...x, worst };
     });
-  const attBadPlayers = problemPlayers("att", new Set(["10-9", "Skrzydłowy"]));
-  const defBadPlayers = problemPlayers("def", new Set(["Bramka", "ŚO", "6-8", "Skrzydłowy"]));
+  const attBadPlayers = problemPlayers("att", new Set(["10-9", "Skrzydłowy", "Boczny"]));
+  const defBadPlayers = problemPlayers("def", new Set(["Bramka", "ŚO", "6-8", "Skrzydłowy", "Boczny"]));
 
   // --- Inne intuicyjne słabości (cała drużyna, poza wskaźnikami fazowymi) — tylko te poniżej średniej ligi ---
   const extraGauges = [
@@ -6425,7 +6720,7 @@ function WorkPlanView({ data }) {
       </div>
       <div style={{ fontSize: 10.5, color: C.steel, marginBottom: 9 }}>{roleName(p) || p.pos}{p.minutes_total ? ` · ${Math.round(p.minutes_total)} min` : ""}</div>
 
-      <div className="mono" style={{ fontSize: 9.5, letterSpacing: 1, color: C.bad, fontWeight: 700, marginBottom: 5 }}>DO PRACY</div>
+      <div className="mono" style={{ fontSize: 9.5, letterSpacing: 1, color: C.bad, fontWeight: 700, marginBottom: 5 }}>MANKAMENTY</div>
       <div style={{ display: "grid", gap: 7, marginBottom: pl.strong.length ? 10 : 2 }}>
         {pl.weak.map((w) => (
           <div key={w.label}>
@@ -6451,7 +6746,7 @@ function WorkPlanView({ data }) {
 
   return (
     <div>
-      <Lead>Indywidualny plan pracy dla każdego zawodnika z profilem — na podstawie atrybutów względem Ekstraklasy (percentyl; &lt; 50% = poniżej średniej ligi). „Do pracy" to 2–3 najsłabsze elementy z konkretną wskazówką treningową; „Atut" to elementy do wykorzystania w grze. To punkt wyjścia do rozmowy trenera z zawodnikiem, nie ocena ostateczna.</Lead>
+      <Lead>Indywidualny plan pracy dla każdego zawodnika z profilem — na podstawie atrybutów względem Ekstraklasy (percentyl; &lt; 50% = poniżej średniej ligi). „Mankamenty" to 2–3 najsłabsze elementy z konkretną wskazówką treningową; „Atut" to elementy do wykorzystania w grze. To punkt wyjścia do rozmowy trenera z zawodnikiem, nie ocena ostateczna.</Lead>
       {grouped.map((g) => (
         <div key={g.ln} style={{ marginTop: 18 }}>
           <SectionLabel>{LBL[g.ln] || g.ln}</SectionLabel>
