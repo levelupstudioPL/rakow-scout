@@ -1481,6 +1481,77 @@ def _ekstraklasa_current_season_id(sb, creds, base_sid=318):
     return None
 
 
+def _attach_current_season(sb, creds, pool):
+    """Minuty w BIEŻĄCYM sezonie dla zawodników puli (uwaga Rakowa: Skrbo ma RC 80 z
+    zeszłego sezonu, a w tym w ogóle nie gra). Dla każdej ligi bierzemy najnowszy sezon
+    StatsBomb NOWSZY niż bazowy (ligi wiosna–jesień: bazowy = bieżący). Minuty sumujemy po
+    player_id ze WSZYSTKICH lig — zawodnik, który zmienił ligę, też jest policzony.
+    Ustawia p["min_now"] (None = bieżącego sezonu brak w danych), p["team_cur"], p["lg_cur"].
+    Nie zmienia RC. Wyłączalne: CURRENT_MINUTES=0."""
+    if os.getenv("CURRENT_MINUTES", "1") in ("0", "false", "False"):
+        return
+    try:
+        comps = sb.competitions(creds=creds).to_dict("records")
+    except Exception as e:  # noqa: BLE001
+        print(f"[minuty] Brak listy rozgrywek ({e}) — pomijam minuty bieżące.", file=sys.stderr)
+        return
+    by_comp = {}
+    for c in comps:
+        if isinstance(c.get("season_id"), int):
+            by_comp.setdefault(c.get("competition_id"), []).append(c)
+    mins, team, lgn, covered = {}, {}, {}, set()
+    for lg in LEAGUE_CONFIG:
+        cid, base_sid = lg.get("competition_id"), lg.get("season_id")
+        if cid is None or base_sid is None:
+            continue
+        seas = by_comp.get(cid, [])
+        newer = [c["season_id"] for c in seas if c["season_id"] > base_sid]
+        base_name = next((str(c.get("season_name") or "") for c in seas if c["season_id"] == base_sid), "")
+        if newer:
+            sid = max(newer)
+        elif base_name and "/" not in base_name:
+            sid = base_sid            # liga kalendarzowa: sezon bazowy JEST bieżący
+        else:
+            print(f"[minuty] {lg['name']}: brak bieżącego sezonu w StatsBomb (bazowy {base_name or base_sid}).",
+                  file=sys.stderr)
+            continue
+        try:
+            rows = sb.player_season_stats(competition_id=cid, season_id=sid, creds=creds).to_dict("records")
+        except Exception as e:  # noqa: BLE001
+            print(f"[minuty] {lg['name']} sezon {sid}: błąd ({e}).", file=sys.stderr)
+            continue
+        covered.add(lg["name"])
+        for r in rows:
+            pid = r.get("player_id")
+            if pid is None:
+                continue
+            m = _player_minutes(r)
+            mins[pid] = mins.get(pid, 0) + m
+            if m >= max(team.get(("m", pid), 0), 1):
+                team[("m", pid)] = m
+                team[pid] = r.get("team_name")
+                lgn[pid] = lg["name"]
+        print(f"[minuty] {lg['name']}: sezon {sid} → {len(rows)} zawodników.", file=sys.stderr)
+    n_set = n_zero = 0
+    for p in pool:
+        pid_s = str(p.get("id") or "")
+        if not pid_s.startswith("pl-"):
+            continue
+        try:
+            pid = int(float(pid_s[3:]))
+        except ValueError:
+            continue
+        if pid in mins:
+            p["min_now"] = round(mins[pid]); p["team_cur"] = team.get(pid); p["lg_cur"] = lgn.get(pid)
+            n_set += 1
+        elif p.get("lg") in covered:
+            # liga zawodnika ma bieżący sezon, a jego w nim nie ma → 0 minut (albo wyjechał
+            # do ligi spoza licencji — na froncie opisane ostrożnie)
+            p["min_now"] = 0; n_zero += 1
+    print(f"[minuty] Bieżący sezon: minuty dla {n_set} zawodników puli, 0 minut / poza ligami: {n_zero}. "
+          f"Ligi z bieżącym sezonem: {len(covered)}/{len(LEAGUE_CONFIG)}.", file=sys.stderr)
+
+
 def _supplement_provisional_teams(sb, creds, pool, rostermap, crests,
                                   base_stats_by_role, universal_stats, pos_style_stats,
                                   squad_ids, squad_names):
@@ -2439,6 +2510,8 @@ def build_dataset(sb, creds):
                 "mv": 0.0, "contract": 0,
                 # Wzrost (cm) ze StatsBomb — wystawiony na front (karta „Odpowiednicy").
                 "height": _height_cm(row),
+                # minuty w sezonie, z którego liczone jest RC (do kontroli „czy gra")
+                "min_base": round(_player_minutes(row)),
                 "foot": None,   # noga — dopełnia Scoutastic (Transfermarkt), gdy dostępna
                 # Pola tymczasowe do dopasowania w Scoutastic (usuwane przed zapisem).
                 "_bd": (row.get("birth_date") or "")[:10] if isinstance(row.get("birth_date"), str) else "",
@@ -2620,6 +2693,12 @@ def build_dataset(sb, creds):
             base_stats_by_role, universal_stats, pos_style_stats, _squad_ids, _squad_names)
     except Exception as e:  # noqa: BLE001
         print(f"[przeciwnik] Wstępne metryki pominięte (błąd): {e}", file=sys.stderr)
+
+    # Minuty w BIEŻĄCYM sezonie (kontrola „czy zawodnik w ogóle gra") — fail-safe.
+    try:
+        _attach_current_season(sb, creds, pool)
+    except Exception as e:  # noqa: BLE001
+        print(f"[minuty] Minuty bieżące pominięte (błąd): {e}", file=sys.stderr)
 
     # DIAGNOSTYKA modułu „Przeciwnik": które drużyny Ekstraklasy mają zawodników w puli
     # (a więc pojawią się w module) i których BRAKUJE. Drużyna wchodzi tylko, gdy ma
@@ -3034,18 +3113,20 @@ def _enrich_squad(squad, values_by_name, values_sur):
             except Exception:  # noqa: BLE001
                 cache = {}
             tol = int(os.getenv("SCOUTASTIC_DOB_TOL_DAYS", "4")) * 86400
+            # Wartości SKŁADU RAKOWA odświeżamy co SQUAD_MV_TTL_DAYS dni (domyślnie 7).
+            # Wcześniej wpis w cache nie wygasał, więc wyceny kadry zamarzały na stanie
+            # z pierwszego pobrania (uwaga Rakowa 12.2026: „skorygowane wartości").
+            import time as _time
+            ttl = float(os.getenv("SQUAD_MV_TTL_DAYS", "7")) * 86400
+            now_ts = _time.time()
+            refreshed = 0
             for s in squad:
-                # W trybie TM-only pytamy, dopóki nie mamy ceny Z TRANSFERMARKTU;
-                # inaczej wystarczy jakakolwiek cena + kontrakt + wiek.
-                _has_price = (s.get("mv_src") == "transfermarkt") if PRICES_TM_ONLY \
-                    else (float(s.get("mv") or 0) > 0)
-                if _has_price and s.get("contract") and s.get("age"):
-                    continue                      # komplet — nie pytamy
                 if not _is_valid_name(s.get("name")):
                     continue
                 key = "rk:" + s["id"]
                 rec = cache.get(key)
-                if rec is None:
+                stale = rec is None or rec.get("miss") or (now_ts - float(rec.get("_ts") or 0)) > ttl
+                if stale:
                     dob = s.get("_bd")
                     dob_unix = sc.dob_to_unix(dob)
                     try:
@@ -3055,9 +3136,18 @@ def _enrich_squad(squad, values_by_name, values_sur):
                     except Exception:  # noqa: BLE001
                         results = []
                     best = _pick_scoutastic(s["name"], dob, results)
-                    raw = client.get_player(best.get("playerId")) if best else None
-                    rec = sc.extract(raw) if raw else {"miss": True}
-                    cache[key] = rec
+                    try:
+                        raw = client.get_player(best.get("playerId")) if best else None
+                    except Exception:  # noqa: BLE001
+                        raw = None
+                    new = sc.extract(raw) if raw else None
+                    if new:
+                        new["_ts"] = now_ts
+                        rec = new
+                        refreshed += 1
+                    elif rec is None:
+                        rec = {"miss": True, "_ts": now_ts}
+                    cache[key] = rec     # nieudane odświeżenie = zostaje poprzednia wycena
                 if rec and not rec.get("miss"):
                     if rec.get("mv"):
                         s["mv"] = rec["mv"]
@@ -3083,6 +3173,7 @@ def _enrich_squad(squad, values_by_name, values_sur):
     withc = sum(1 for s in squad if s.get("contract"))
     witha = sum(1 for s in squad if s.get("age"))
     print(f"[skład] Wzbogacono: Kaggle {km}, Scoutastic +{sc_fill}. "
+          f"(wyceny kadry odświeżane z TM co {os.getenv('SQUAD_MV_TTL_DAYS', '7')} dni) "
           f"Wartość {priced}/{len(squad)}, kontrakt {withc}/{len(squad)}, "
           f"wiek {witha}/{len(squad)}.")
  

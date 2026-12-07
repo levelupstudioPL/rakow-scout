@@ -34,7 +34,10 @@ ROLE_OF_POS = {
     "GK": "Bramka",
     "CB": "ŚO",
     "WB": "Boczny",
-    "W": "Skrzydłowy", "WM": "Skrzydłowy",
+    # Od 12.2026 (uwaga Rakowa): WM = wahadłowy w systemach z trójką z tyłu (1-3-4-3,
+    # 1-3-5-2) → rola „Boczny" (etykieta „Wahadłowy") i metryki RC wahadłowego.
+    # „Skrzydłowy" = skrzydłowy z systemów z czwórką (1-4-3-3, 1-4-2-3-1, 1-4-4-2) — pozycja W.
+    "W": "Skrzydłowy", "WM": "Boczny",
     "DM": "6-8", "CM": "6-8",
     "AM": "10-9", "ST": "10-9",
 }
