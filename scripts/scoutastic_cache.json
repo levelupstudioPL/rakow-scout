@@ -4,210 +4,240 @@
   "peak": 0.0,
   "contract": 2029,
   "age": 23,
-  "foot": "obunożny"
+  "foot": "obunożny",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-tarik-karic": {
   "mv": 0.5,
   "peak": 0.0,
   "contract": 2030,
   "age": 21,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-wiktor-zolneczko": {
   "mv": 0.05,
   "peak": 0.0,
   "contract": 2028,
   "age": 17,
-  "foot": null
+  "foot": null,
+  "_ts": 1796648132.1730568
  },
  "rk:rk-arvid-brorsson": {
   "mv": 0.4,
   "peak": 0.0,
   "contract": 2029,
   "age": 27,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-bogdan-racovițan": {
   "mv": 2.0,
   "peak": 0.0,
   "contract": 2028,
   "age": 26,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-dieudonné-gaucho-debohi": {
   "mv": 0.4,
   "peak": 0.0,
   "contract": 2028,
   "age": 25,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-jerzy-napieraj": {
   "mv": 0.05,
   "peak": 0.0,
   "contract": 2029,
   "age": 21,
-  "foot": "lewa"
+  "foot": "lewa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-nikodem-całko": {
   "mv": 0.0,
   "peak": 0.0,
   "contract": 2029,
-  "age": 17,
-  "foot": "prawa"
+  "age": 18,
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-nils-zätterström": {
   "mv": 3.5,
   "peak": 0.0,
   "contract": 2029,
   "age": 21,
-  "foot": "lewa"
+  "foot": "lewa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-stratos-svarnas": {
   "mv": 2.0,
   "peak": 0.0,
   "contract": 2027,
-  "age": 28,
-  "foot": "prawa"
+  "age": 29,
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-abraham-ojo": {
   "mv": 0.25,
   "peak": 0.0,
   "contract": 2030,
   "age": 19,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-adriano": {
   "mv": 1.0,
   "peak": 0.0,
   "contract": 2028,
   "age": 24,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-bogdan-mirčetić": {
   "mv": 0.8,
   "peak": 0.0,
   "contract": 2030,
-  "age": 20,
-  "foot": "lewa"
+  "age": 21,
+  "foot": "lewa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-erick-otieno": {
   "mv": 0.45,
   "peak": 0.0,
-  "contract": 2026,
+  "contract": 2028,
   "age": 30,
-  "foot": "lewa"
+  "foot": "lewa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-fran-tudor": {
   "mv": 0.9,
   "peak": 0.0,
   "contract": 2027,
   "age": 31,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-jakub-jendryka": {
   "mv": 0.35,
   "peak": 0.0,
   "contract": 2030,
-  "age": 19,
-  "foot": "obunożny"
+  "age": 20,
+  "foot": "obunożny",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-jean-carlos-silva": {
   "mv": 0.7,
   "peak": 0.0,
   "contract": 2027,
   "age": 30,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-karol-struski": {
   "mv": 1.0,
   "peak": 0.0,
   "contract": 2029,
   "age": 25,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-lamine-diaby-fadiga": {
   "mv": 3.0,
   "peak": 0.0,
   "contract": 2028,
   "age": 25,
-  "foot": "lewa"
+  "foot": "lewa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-marko-bulat": {
   "mv": 2.5,
   "peak": 0.0,
   "contract": 2030,
   "age": 25,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-marko-perović": {
   "mv": 0.6,
   "peak": 0.0,
   "contract": 2030,
   "age": 20,
-  "foot": "lewa"
+  "foot": "lewa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-oliwier-kwiatkowski": {
   "mv": 0.4,
   "peak": 0.0,
   "contract": 2031,
   "age": 21,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-oskar-repka": {
   "mv": 1.5,
   "peak": 0.0,
   "contract": 2030,
   "age": 27,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-patryk-makuch": {
   "mv": 0.8,
   "peak": 0.0,
   "contract": 2028,
   "age": 27,
-  "foot": null
+  "foot": null,
+  "_ts": 1796648132.1730568
  },
  "rk:rk-tomasz-pieńko": {
   "mv": 1.5,
   "peak": 0.0,
   "contract": 2030,
   "age": 22,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-vladyslav-kochergin": {
   "mv": 1.0,
   "peak": 0.0,
   "contract": 2027,
   "age": 30,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-ádin-molnár": {
   "mv": 0.8,
   "peak": 0.0,
   "contract": 2030,
   "age": 22,
-  "foot": "prawa"
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-adam-basse": {
   "mv": 1.0,
   "peak": 0.0,
   "contract": 2027,
-  "age": 18,
-  "foot": "prawa"
+  "age": 19,
+  "foot": "prawa",
+  "_ts": 1796648132.1730568
  },
  "rk:rk-isak-brusberg": {
   "mv": 0.5,
   "peak": 0.0,
   "contract": 2030,
   "age": 20,
-  "foot": null
+  "foot": null,
+  "_ts": 1796648132.1730568
  },
  "rk:rk-mahir-emreli": {
   "mv": 0.7,
   "peak": 0.0,
   "contract": 2028,
   "age": 29,
-  "foot": "lewa"
+  "foot": "lewa",
+  "_ts": 1796648132.1730568
  },
  "39987": {
   "mv": 3.5,
@@ -36743,5 +36773,109 @@
   "contract": 2029,
   "age": 20,
   "foot": null
+ },
+ "32955": {
+  "mv": 0.15,
+  "peak": 0.0,
+  "contract": 2029,
+  "age": 27,
+  "foot": "obunożny"
+ },
+ "434208": {
+  "mv": 0.15,
+  "peak": 0.0,
+  "contract": 2026,
+  "age": 25,
+  "foot": "lewa"
+ },
+ "111385": {
+  "mv": 0.07,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 23,
+  "foot": "obunożny"
+ },
+ "51220": {
+  "mv": 0.03,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 26,
+  "foot": "prawa"
+ },
+ "121454": {
+  "mv": 0.45,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 27,
+  "foot": "prawa"
+ },
+ "320477": {
+  "miss": true
+ },
+ "485320": {
+  "mv": 0.6,
+  "peak": 0.0,
+  "contract": 2030,
+  "age": 18,
+  "foot": "lewa"
+ },
+ "404197": {
+  "miss": true
+ },
+ "113156": {
+  "mv": 0.17,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 23,
+  "foot": "prawa"
+ },
+ "228150": {
+  "mv": 0.35,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 24,
+  "foot": "prawa"
+ },
+ "391951": {
+  "mv": 0.6,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 22,
+  "foot": "lewa"
+ },
+ "481998": {
+  "mv": 0.1,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 23,
+  "foot": "prawa"
+ },
+ "558195": {
+  "mv": 0.07,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 27,
+  "foot": "prawa"
+ },
+ "7672": {
+  "mv": 0.07,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 31,
+  "foot": "obunożny"
+ },
+ "41714": {
+  "mv": 0.25,
+  "peak": 0.0,
+  "contract": 2026,
+  "age": 27,
+  "foot": "lewa"
+ },
+ "41245": {
+  "mv": 0.15,
+  "peak": 0.0,
+  "contract": 2028,
+  "age": 29,
+  "foot": "lewa"
  }
 }
