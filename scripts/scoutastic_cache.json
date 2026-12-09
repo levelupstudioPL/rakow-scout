@@ -36877,5 +36877,19 @@
   "contract": 2028,
   "age": 29,
   "foot": "lewa"
+ },
+ "482006": {
+  "mv": 0.5,
+  "peak": 0.0,
+  "contract": 2030,
+  "age": 19,
+  "foot": "prawa"
+ },
+ "153463": {
+  "mv": 0.12,
+  "peak": 0.0,
+  "contract": 2027,
+  "age": 22,
+  "foot": "prawa"
  }
 }
