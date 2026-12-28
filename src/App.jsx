@@ -250,8 +250,41 @@ function CurMin({ p, compact = false }) {
     <span title={title} style={{ display: "inline-block", marginLeft: compact ? 4 : 6, fontSize: 10, fontWeight: 700,
       padding: "1px 6px", borderRadius: 5, cursor: "help", verticalAlign: "middle",
       color: benched ? "#fff" : C.steelHi, background: benched ? C.bad : "transparent",
-      border: `1px solid ${benched ? C.bad : C.line}` }}>
+      border: `1px solid ${benched ? C.bad : C.line}`, whiteSpace: "nowrap" }}>
       {benched ? `nie gra: ${p.min_now}′` : `${p.min_now}′ w sez.`}
+    </span>
+  );
+}
+// AKTUALNY KLUB (uwaga Rakowa 12.2026): poziom/RC liczony jest z sezonu bazowego, więc
+// „team"/„lg" to klub z TAMTEGO sezonu. Po letnim transferze pokazujemy obecny klub:
+// najpierw z Transfermarktu (club_tm), potem z bieżącego sezonu StatsBomb (team_cur).
+const _clubFold = (x) => _gFold(x).replace(/\b(fc|fk|sk|nk|kf|cf|sc|ac|if|bk|ik|ff|club|klub)\b/g, " ").replace(/\s+/g, " ").trim();
+function clubNow(p) {
+  if (!p) return null;
+  const cur = p.club_tm || p.team_cur || null;
+  const lg = p.club_tm ? (p.club_tm_lg || null) : (p.lg_cur || null);
+  const a = _clubFold(cur), b = _clubFold(p.team);
+  const moved = !!(cur && b && a && !(a.includes(b) || b.includes(a)));
+  const unknownGone = !cur && p.min_now === 0 && !p.team_cur;
+  return { cur, lg, moved, unknownGone, src: p.club_tm ? "Transfermarkt" : (p.team_cur ? "StatsBomb (bieżący sezon)" : null) };
+}
+function ClubNow({ p }) {
+  const c = clubNow(p);
+  if (!c || (!c.moved && !c.unknownGone)) return null;
+  if (c.moved) {
+    return (
+      <span title={`Zmiana klubu. Obecnie: ${c.cur}${c.lg ? ` (${c.lg})` : ""} — źródło: ${c.src}. Poziom liczony z sezonu bazowego w: ${p.team || "?"} (${p.lg}).`}
+        style={{ display: "inline-block", marginLeft: 6, fontSize: 10, fontWeight: 700, padding: "1px 6px", borderRadius: 5,
+          color: "#fff", background: C.warn, cursor: "help", verticalAlign: "middle", whiteSpace: "nowrap" }}>
+        teraz: {c.cur}{c.lg ? ` · ${c.lg}` : ""}
+      </span>
+    );
+  }
+  return (
+    <span title={`W bieżącym sezonie zawodnika nie ma w żadnej lidze z naszych danych (0′). Możliwy transfer poza te ligi — sprawdź w Transfermarkcie. Poziom z sezonu bazowego: ${p.team || "?"} (${p.lg}).`}
+      style={{ display: "inline-block", marginLeft: 6, fontSize: 10, fontWeight: 700, padding: "1px 6px", borderRadius: 5,
+        color: C.warn, border: `1px solid ${C.warn}`, cursor: "help", verticalAlign: "middle", whiteSpace: "nowrap" }}>
+      możliwy transfer
     </span>
   );
 }
@@ -347,6 +380,10 @@ export default function App() {
     onlyReliable: false,   // ukryj kandydatów z niepełnymi danymi
     leagues: [],           // [] = wszystkie
     heightTol: 0,          // maks. różnica wzrostu (cm); 0 = bez limitu
+    // Minuty w BIEŻĄCYM sezonie (prośba sztabu 12.2026): mały zakres = niegrający pod
+    // wypożyczenie (np. 2. Bundesliga), duży = tylko regularnie grający (np. II liga czeska).
+    minNowMin: 0, minNowMax: 3000,   // 3000 = bez górnego limitu
+    showNoMinutes: true,   // pokaż zawodników bez danych bieżącego sezonu
   };
   // Filtry aplikowane na przycisk „Szukaj": draft = edycja, filters = zastosowane.
   const [filters, setFilters] = useState(FILTERS_DEFAULT);
@@ -509,6 +546,7 @@ export default function App() {
       if (m.level < F.levelMin) return false;
       if (F.onlyReliable && p.level_estimated) return false;
       if (F.leagues.length > 0 && !F.leagues.includes(p.lg)) return false;
+      if (!passMinNow(p, F)) return false;
       // Tolerancja wzrostu (gdy znamy oba) — np. nie proponuj 180 cm dla wysokiego profilu.
       if (F.heightTol > 0 && heightDelta != null && Math.abs(heightDelta) > F.heightTol) return false;
       return true;
@@ -1224,10 +1262,10 @@ function MatchView({ data, photoOf = () => null, sel, setSel, candidates, sortBy
             <div className="rowh" style={{ padding: "15px 18px", display: "grid",
               gridTemplateColumns: "1.5fr 0.9fr 1fr 1fr auto", gap: 16, alignItems: "center" }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexWrap: "wrap", rowGap: 3 }}>
                   <Crest id={data.meta && data.meta.ekstra_crests && p.team_now ? data.meta.ekstra_crests[p.team_now] : null} size={18} />
                   <span style={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name && p.name !== "?" ? p.name : p.lg}</span>
-                  <GradeBadge p={p} /><CurMin p={p} />
+                  <GradeBadge p={p} /><CurMin p={p} /><ClubNow p={p} />
                 </div>
                 <div style={{ fontSize: 11, color: C.steel, marginTop: 2 }}>{p.lg} · {p.pos}{p.side ? `·${p.side}` : ""}{roleName(p) ? ` · ${roleName(p)}` : ""} · {p.age} lat · do {p.contract}{p.height ? <>{" · "}<span style={{ color: hGap ? C.warn : C.steel }} title={heightDelta != null ? `Różnica wzrostu vs ${sel.name}: ${heightDelta > 0 ? "+" : ""}${heightDelta} cm` : undefined}>{p.height} cm{heightDelta != null && heightDelta !== 0 ? ` (${heightDelta > 0 ? "+" : ""}${heightDelta})` : ""}</span></> : ""}{footLabel(p) ? ` · noga ${footLabel(p)}` : ""}</div>
                 {p.name && p.name !== "?" && (
@@ -1390,9 +1428,9 @@ function SearchView({ data, query, setQuery, searchResults, short, toggleShort, 
                 borderRadius: 12, padding: "14px 18px", display: "grid",
                 gridTemplateColumns: "1.6fr 0.7fr 1fr 1fr auto", gap: 14, alignItems: "center" }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexWrap: "wrap", rowGap: 3 }}>
                     <Crest id={crestId(p)} size={18} />
-                    <span style={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span><GradeBadge p={p} /><CurMin p={p} />
+                    <span style={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span><GradeBadge p={p} /><CurMin p={p} /><ClubNow p={p} />
                   </div>
                   <div style={{ fontSize: 11, color: C.steel, marginTop: 2 }}>{p.lg} · {p.pos}{p.side ? `·${p.side}` : ""}{roleName(p) ? ` · ${roleName(p)}` : ""} · {p.age} lat · do {p.contract}{p.height ? ` · ${p.height} cm` : ""}{footLabel(p) ? ` · noga ${footLabel(p)}` : ""}</div>
                   <a href={tmLink(p)} target="_blank" rel="noopener noreferrer"
@@ -1758,6 +1796,7 @@ function ShadowView({ data, photoOf = () => null, fmt, estimatePrice, matchScore
     if (F.levelMin && (Number(p.raw) || 0) < F.levelMin) return false;
     if (F.onlyReliable && p.level_estimated) return false;
     if (Array.isArray(F.leagues) && F.leagues.length > 0 && !F.leagues.includes(p.lg)) return false;
+    if (!passMinNow(p, F)) return false;
     return true;
   };
 
@@ -3782,8 +3821,19 @@ function HelpView({ data, setView }) {
 }
 
 // ============================ FILTRY ============================
+// Filtr minut bieżącego sezonu (wspólny dla Odpowiedników i Drużyny cieni).
+function passMinNow(p, F) {
+  const lo = Number.isFinite(F.minNowMin) ? F.minNowMin : 0;
+  const hi = Number.isFinite(F.minNowMax) ? F.minNowMax : 3000;
+  if (p.min_now == null) return F.showNoMinutes !== false;
+  const m = Number(p.min_now) || 0;
+  if (m < lo) return false;
+  if (hi < 3000 && m > hi) return false;
+  return true;
+}
 function countActiveFilters(f, d) {
   let n = 0;
+  if ((f.minNowMin ?? 0) !== (d.minNowMin ?? 0) || (f.minNowMax ?? 3000) !== (d.minNowMax ?? 3000) || (f.showNoMinutes ?? true) !== (d.showNoMinutes ?? true)) n++;
   if (f.ageMin !== d.ageMin || f.ageMax !== d.ageMax) n++;
   if (f.priceMax !== d.priceMax) n++;
   if (f.showUnpriced !== d.showUnpriced) n++;
@@ -3882,6 +3932,42 @@ function FilterPanel({ data, filters, setF, applyFilters, resetFilters, filtersD
             </label>
             <div style={{ fontSize: 10.5, color: C.steel, marginTop: 4, lineHeight: 1.4 }}>
               Część kandydatów nie ma wartości rynkowej w bazie — filtr ceny ich nie dotyczy.
+            </div>
+          </div>
+
+          {/* MINUTY W BIEŻĄCYM SEZONIE */}
+          <div style={{ paddingTop: 14 }}>
+            <FLabel>Minuty w tym sezonie: <b style={{ color: C.bone }}>
+              {(F.minNowMax ?? 3000) >= 3000 ? `od ${F.minNowMin ?? 0}′` : `${F.minNowMin ?? 0}–${F.minNowMax}′`}</b></FLabel>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 9 }}>
+              {[["pod wypożyczenie", { minNowMin: 0, minNowMax: 450 }], ["gra regularnie", { minNowMin: 900, minNowMax: 3000 }],
+                ["dowolnie", { minNowMin: 0, minNowMax: 3000 }]].map(([lbl, pr]) => {
+                const on = (F.minNowMin ?? 0) === pr.minNowMin && (F.minNowMax ?? 3000) === pr.minNowMax;
+                return (
+                  <button key={lbl} onClick={() => setF(pr)} style={{
+                    background: on ? C.red : "transparent", color: on ? "#fff" : C.steel,
+                    border: `1px solid ${on ? C.red : C.line}`, borderRadius: 7,
+                    padding: "4px 10px", fontSize: 11.5, cursor: "pointer", fontWeight: 600 }}>{lbl}</button>
+                );
+              })}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "34px 1fr 54px", gap: 8, alignItems: "center", fontSize: 11, color: C.steel }}>
+              <span>od</span>
+              <input type="range" min={0} max={3000} step={90} value={F.minNowMin ?? 0}
+                onChange={(e) => setF({ minNowMin: Math.min(+e.target.value, F.minNowMax ?? 3000) })} style={{ accentColor: C.red }} />
+              <span className="mono" style={{ textAlign: "right", color: C.steelHi }}>{F.minNowMin ?? 0}′</span>
+              <span>do</span>
+              <input type="range" min={0} max={3000} step={90} value={F.minNowMax ?? 3000}
+                onChange={(e) => setF({ minNowMax: Math.max(+e.target.value, F.minNowMin ?? 0) })} style={{ accentColor: C.red }} />
+              <span className="mono" style={{ textAlign: "right", color: C.steelHi }}>{(F.minNowMax ?? 3000) >= 3000 ? "bez" : `${F.minNowMax}′`}</span>
+            </div>
+            <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: C.steelHi, cursor: "pointer", marginTop: 6 }}>
+              <input type="checkbox" checked={F.showNoMinutes !== false}
+                onChange={(e) => setF({ showNoMinutes: e.target.checked })} style={{ accentColor: C.red, cursor: "pointer" }} />
+              Pokaż też bez danych o bieżącym sezonie
+            </label>
+            <div style={{ fontSize: 10.5, color: C.steel, marginTop: 4, lineHeight: 1.4 }}>
+              Minuty z bieżącego sezonu StatsBomb (liga zawodnika i inne ligi w danych). Poziom nadal liczony z sezonu bazowego.
             </div>
           </div>
 
@@ -4512,7 +4598,7 @@ function PrioritiesView({ data, setSel, setView, fmt }) {
                     <div key={t.id} style={{ display: "grid", gridTemplateColumns: "1.4fr 0.6fr 0.7fr auto", gap: 10,
                       alignItems: "center", fontSize: 12.5 }}>
                       <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        <b style={{ fontWeight: 600 }}>{t.name}</b><GradeBadge p={t} size={10} />
+                        <b style={{ fontWeight: 600 }}>{t.name}</b><GradeBadge p={t} size={10} /><ClubNow p={t} />
                         <span style={{ color: C.steel }}> · {t.lg}{t.age ? ` · ${t.age} lat` : ""}</span>
                       </div>
                       <div><span className="disp" style={{ fontSize: 16 }}>{t.adj}</span><span style={{ fontSize: 9, color: C.steel }}> poz.</span></div>
@@ -4627,7 +4713,7 @@ function OkazjeView({ data, fmt, short, toggleShort, setSel, setView }) {
             borderRadius: 12, padding: "14px 18px", display: "grid",
             gridTemplateColumns: "1.5fr 0.7fr 0.9fr 1fr auto", gap: 14, alignItems: "center" }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{r.name}<GradeBadge p={r} /><CurMin p={r} /></div>
+              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{r.name}<GradeBadge p={r} /><CurMin p={r} /><ClubNow p={r} /></div>
               <div style={{ fontSize: 11, color: C.steel, marginTop: 2 }}>
                 {r.lg} · {r.pos}{r.age ? ` · ${r.age} lat` : ""} · do {r.contract || "?"}{monthsLabel(r.monthsLeft, r.free) ? ` · ${monthsLabel(r.monthsLeft, r.free)}` : ""}
                 {r.free ? <span style={{ color: C.good }}> · wolny</span> : (r.expiring && <span style={{ color: C.warn }}> · wygasa</span>)}

@@ -173,6 +173,7 @@ export function computePriorities(data, opts = {}) {
         id: p.id, name: p.name, lg: p.lg, pos: p.pos, age: p.age || null,
         mv: num(p.mv), mv_src: p.mv_src || null, contract: p.contract || null, adj, coherence: num(p.coherence),
         min_now: p.min_now ?? null, min_base: p.min_base ?? null, team_cur: p.team_cur || null,
+        team: p.team || null, lg_cur: p.lg_cur || null, club_tm: p.club_tm || null, club_tm_lg: p.club_tm_lg || null,
       }));
  
     return {
@@ -240,6 +241,7 @@ export function computeOkazje(data, opts = {}) {
         coherence: num(p.coherence), coherence_ref: p.coherence_ref || null,
         qPct: Math.round(qPct), pPct: Math.round(pPct), okazja, mv_src: p.mv_src || null,
         min_now: p.min_now ?? null, min_base: p.min_base ?? null, team_cur: p.team_cur || null,
+        team: p.team || null, lg_cur: p.lg_cur || null, club_tm: p.club_tm || null, club_tm_lg: p.club_tm_lg || null,
         vfm: num(p.mv) > 0 ? adj / num(p.mv) : 0,
         monthsLeft: contractMonthsLeft(p.contract, data),
         expiring: (() => { const m = contractMonthsLeft(p.contract, data); return m != null && m <= OKAZJA_WINDOW_M; })(),
@@ -266,6 +268,7 @@ export function computeExpiring(data, opts = {}) {
         mv: num(p.mv), mv_src: p.mv_src || null, contract: p.contract,
         adj: Math.round(adjLevel(p, lgIdx)), raw: num(p.raw),
         min_now: p.min_now ?? null, min_base: p.min_base ?? null, team_cur: p.team_cur || null,
+        team: p.team || null, lg_cur: p.lg_cur || null, club_tm: p.club_tm || null, club_tm_lg: p.club_tm_lg || null,
         monthsLeft: m,
         // okno okazji = ostatnie 9 miesięcy; „wolny" tylko gdy rok wygaśnięcia już minął
         // (umowa w roku bieżącym = jeszcze pod kontraktem — unikamy fałszywego „wolny").
