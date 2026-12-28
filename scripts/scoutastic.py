@@ -308,6 +308,15 @@ def current_club(player):
     pola nie jest udokumentowana. Zwraca (klub, liga) albo (None, None)."""
     if not isinstance(player, dict):
         return None, None
+    # Potwierdzone w logu (12.2026): klub siedzi w liście „teams":
+    # [{'name': 'CR Flamengo', 'externalId': '614', 'isMain': True, 'internalId': '6a4'}].
+    # isMain = klub główny; reszta to np. reprezentacja. Bierzemy główny, inaczej pierwszy.
+    teams = player.get("teams")
+    if isinstance(teams, list) and teams:
+        ts = [t for t in teams if isinstance(t, dict) and _name_of(t)]
+        main = next((t for t in ts if t.get("isMain")), None) or (ts[0] if ts else None)
+        if main:
+            return _name_of(main), None
     club = None
     for k in ("currentClub", "club", "currentTeam", "team", "clubName", "currentClubName",
               "teamName", "club_name"):
@@ -339,5 +348,5 @@ def extract(player):
         "foot": preferred_foot(player),
         "club": club,          # aktualny klub wg Transfermarktu (może być None)
         "club_lg": lg,
-        "_v": 2,               # schemat wpisu w cache (v2 = z klubem)
+        "_v": 3,               # schemat wpisu w cache (v3 = klub z listy „teams")
     }

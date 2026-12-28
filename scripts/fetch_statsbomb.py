@@ -3252,11 +3252,11 @@ def _enrich_values_scoutastic(pool):
         rec = cache.get(_pid(c))
         if not rec or rec.get("miss") or not _is_valid_name(c.get("name")):
             continue
-        if rec.get("_v", 1) < 2 or (now_ts - float(rec.get("_ts") or 0)) > ttl:
+        if rec.get("_v", 1) < 3 or (now_ts - float(rec.get("_ts") or 0)) > ttl:
             refresh.append(c)
     refresh.sort(key=lambda c: (0 if (c.get("min_now") == 0 and not c.get("team_cur")) else 1,
                                 -(float(c.get("coherence") or 0))))
-    refresh_cap = int(os.getenv("SCOUTASTIC_REFRESH_MAX", "1200"))
+    refresh_cap = int(os.getenv("SCOUTASTIC_REFRESH_MAX", "2500"))
 
     cap = int(os.getenv("SCOUTASTIC_MAX", "2000"))
     tol = int(os.getenv("SCOUTASTIC_DOB_TOL_DAYS", "4")) * 86400
