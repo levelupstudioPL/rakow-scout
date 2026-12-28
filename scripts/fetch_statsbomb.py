@@ -1481,6 +1481,9 @@ def _ekstraklasa_current_season_id(sb, creds, base_sid=318):
     return None
 
 
+_CUR_SEASON = {}   # wynik pobrania minut bieżącego sezonu (żeby nałożyć 2× bez ponownych zapytań)
+
+
 def _attach_current_season(sb, creds, pool):
     """Minuty w BIEŻĄCYM sezonie dla zawodników puli (uwaga Rakowa: Skrbo ma RC 80 z
     zeszłego sezonu, a w tym w ogóle nie gra). Dla każdej ligi bierzemy najnowszy sezon
@@ -1489,6 +1492,9 @@ def _attach_current_season(sb, creds, pool):
     Ustawia p["min_now"] (None = bieżącego sezonu brak w danych), p["team_cur"], p["lg_cur"].
     Nie zmienia RC. Wyłączalne: CURRENT_MINUTES=0."""
     if os.getenv("CURRENT_MINUTES", "1") in ("0", "false", "False"):
+        return
+    if _CUR_SEASON:
+        _apply_current_season(pool, **_CUR_SEASON)
         return
     try:
         comps = sb.competitions(creds=creds).to_dict("records")
@@ -1532,6 +1538,11 @@ def _attach_current_season(sb, creds, pool):
                 team[pid] = r.get("team_name")
                 lgn[pid] = lg["name"]
         print(f"[minuty] {lg['name']}: sezon {sid} → {len(rows)} zawodników.", file=sys.stderr)
+    _CUR_SEASON.update(mins=mins, team=team, lgn=lgn, covered=covered)
+    _apply_current_season(pool, mins, team, lgn, covered)
+
+
+def _apply_current_season(pool, mins, team, lgn, covered):
     n_set = n_zero = 0
     for p in pool:
         pid_s = str(p.get("id") or "")
@@ -1549,7 +1560,7 @@ def _attach_current_season(sb, creds, pool):
             # do ligi spoza licencji — na froncie opisane ostrożnie)
             p["min_now"] = 0; n_zero += 1
     print(f"[minuty] Bieżący sezon: minuty dla {n_set} zawodników puli, 0 minut / poza ligami: {n_zero}. "
-          f"Ligi z bieżącym sezonem: {len(covered)}/{len(LEAGUE_CONFIG)}.", file=sys.stderr)
+          f"Ligi z bieżącym sezonem: {len(covered)}.", file=sys.stderr)
 
 
 def _supplement_provisional_teams(sb, creds, pool, rostermap, crests,
@@ -2612,6 +2623,12 @@ def build_dataset(sb, creds):
     # marketValue + szczyt + kontrakt. Nadpisuje wartości z Kaggle, gdy dostępne
     # (źródło oficjalne, świeższe). Cache w scripts/scoutastic_cache.json. Błędy
     # nie wywalają runu (fallback = wartości z Kaggle).
+    # Minuty bieżącego sezonu PRZED Scoutastic — odświeżanie klubów z Transfermarktu
+    # zaczyna od zawodników, których nie ma w bieżącym sezonie lig w danych (transfery).
+    try:
+        _attach_current_season(sb, creds, pool)
+    except Exception as e:  # noqa: BLE001
+        print(f"[minuty] Minuty bieżące pominięte (błąd): {e}", file=sys.stderr)
     if os.getenv("SCOUTASTIC_TOKEN"):
         try:
             _enrich_values_scoutastic(pool)
@@ -3222,7 +3239,25 @@ def _enrich_values_scoutastic(pool):
     # ze składu (to oni pokazują się na górze „Odpowiedników"). Dzięki temu w ramach limitu
     # tury najpierw dostają cenę ci, których realnie oglądasz, a nie losowi wg kolejności lig.
     targets.sort(key=lambda c: -(float(c.get("coherence") or 0)))
- 
+
+    # ODŚWIEŻANIE wpisów już w cache (uwaga Rakowa 12.2026: po letnich transferach aplikacja
+    # pokazywała stary klub/ligę). Wpis jest nieaktualny, gdy nie ma pola klubu (schemat < 2)
+    # albo jest starszy niż SCOUTASTIC_TTL_DAYS. Najpierw zawodnicy, których NIE MA w bieżącym
+    # sezonie lig w danych (najpewniej transfer), potem wg koherencji. Limit na turę.
+    import time as _time
+    now_ts = _time.time()
+    ttl = float(os.getenv("SCOUTASTIC_TTL_DAYS", "45")) * 86400
+    refresh = []
+    for c in pool:
+        rec = cache.get(_pid(c))
+        if not rec or rec.get("miss") or not _is_valid_name(c.get("name")):
+            continue
+        if rec.get("_v", 1) < 2 or (now_ts - float(rec.get("_ts") or 0)) > ttl:
+            refresh.append(c)
+    refresh.sort(key=lambda c: (0 if (c.get("min_now") == 0 and not c.get("team_cur")) else 1,
+                                -(float(c.get("coherence") or 0))))
+    refresh_cap = int(os.getenv("SCOUTASTIC_REFRESH_MAX", "1200"))
+
     cap = int(os.getenv("SCOUTASTIC_MAX", "2000"))
     tol = int(os.getenv("SCOUTASTIC_DOB_TOL_DAYS", "4")) * 86400
     print(f"[scoutastic] Szukam wartości dla {len(targets)} kandydatów "
@@ -3263,6 +3298,9 @@ def _enrich_values_scoutastic(pool):
                   f"marketValue={raw.get('marketValue')!r}; noga={fkeys}")
             shown_dbg = True
         cache[pid] = sc.extract(raw) if raw else {"miss": True}
+        if raw:
+            cache[pid]["_ts"] = now_ts
+            cache[pid]["sid"] = best.get("playerId")
         if raw and cache[pid].get("mv"):
             matched += 1
         processed += 1
@@ -3273,6 +3311,46 @@ def _enrich_values_scoutastic(pool):
             except Exception:  # noqa: BLE001
                 pass
  
+    # --- odświeżenie istniejących wpisów (klub, wycena, kontrakt) ---
+    refreshed = club_hits = 0
+    shown_club = False
+    for c in refresh[:refresh_cap]:
+        pid = _pid(c)
+        old = cache.get(pid) or {}
+        sid = old.get("sid")
+        if not sid:
+            dob = c.get("_bd")
+            dob_unix = sc.dob_to_unix(dob)
+            try:
+                results = client.search_player(c["name"], dob_unix=dob_unix,
+                                               tolerance=(tol if dob_unix else None))
+            except Exception:  # noqa: BLE001
+                continue
+            best = _pick_scoutastic(c["name"], dob, results)
+            sid = best.get("playerId") if best else None
+        raw = client.get_player(sid) if sid else None
+        if not isinstance(raw, dict):
+            continue
+        if not shown_club:
+            ck = {k: (str(v)[:80] if not isinstance(v, (int, float)) else v) for k, v in raw.items()
+                  if any(t in k.lower() for t in ("club", "team", "league", "competition", "loan"))}
+            print(f"[scoutastic] Pola klubu w obiekcie zawodnika (weryfikacja): {ck}")
+            shown_club = True
+        new = sc.extract(raw)
+        new["_ts"] = now_ts
+        new["sid"] = sid
+        cache[pid] = new
+        refreshed += 1
+        if new.get("club"):
+            club_hits += 1
+        if refreshed % 200 == 0:
+            try:
+                cache_path.write_text(_json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+            except Exception:  # noqa: BLE001
+                pass
+    print(f"[scoutastic] Odświeżono {refreshed} wpisów z cache (z klubem: {club_hits}); "
+          f"do odświeżenia zostało {max(0, len(refresh) - refresh_cap)}.")
+
     try:
         cache_path.write_text(_json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
     except Exception as e:  # noqa: BLE001
@@ -3295,6 +3373,10 @@ def _enrich_values_scoutastic(pool):
         if v.get("foot"):
             c["foot"] = v["foot"]           # noga (Transfermarkt)
             footed += 1
+        if v.get("club"):
+            c["club_tm"] = v["club"]        # aktualny klub wg Transfermarktu
+            if v.get("club_lg"):
+                c["club_tm_lg"] = v["club_lg"]
     if footed:
         print(f"[scoutastic] Noga (Transfermarkt) dla {footed} kandydatów.")
     priced = sum(1 for c in pool if float(c.get("mv") or 0) > 0)

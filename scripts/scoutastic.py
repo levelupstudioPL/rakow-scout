@@ -292,14 +292,52 @@ def preferred_foot(player):
     return None
 
 
+def _name_of(v):
+    if isinstance(v, str) and v.strip():
+        return v.strip()
+    if isinstance(v, dict):
+        for k in ("name", "shortName", "fullName", "clubName", "teamName", "officialName"):
+            x = v.get(k)
+            if isinstance(x, str) and x.strip():
+                return x.strip()
+    return None
+
+
+def current_club(player):
+    """Aktualny klub z obiektu Scoutastic (Transfermarkt) — czytane defensywnie, bo nazwa
+    pola nie jest udokumentowana. Zwraca (klub, liga) albo (None, None)."""
+    if not isinstance(player, dict):
+        return None, None
+    club = None
+    for k in ("currentClub", "club", "currentTeam", "team", "clubName", "currentClubName",
+              "teamName", "club_name"):
+        club = _name_of(player.get(k))
+        if club:
+            break
+    lg = None
+    src = player.get("currentClub") or player.get("club") or {}
+    for v in ((src.get("competition") if isinstance(src, dict) else None),
+              (src.get("league") if isinstance(src, dict) else None),
+              player.get("competition"), player.get("league"),
+              player.get("leagueName"), player.get("competitionName")):
+        lg = _name_of(v)
+        if lg:
+            break
+    return club, lg
+
+
 def extract(player):
     """Z surowego obiektu Scoutastic wyciąga to, czego używa model."""
     if not isinstance(player, dict):
         return {}
+    club, lg = current_club(player)
     return {
         "mv": to_millions(player.get("marketValue")),
         "peak": peak_from_history(player.get("marketValueHistory")),
         "contract": contract_year(player),
         "age": age_from_dob(player),
         "foot": preferred_foot(player),
+        "club": club,          # aktualny klub wg Transfermarktu (może być None)
+        "club_lg": lg,
+        "_v": 2,               # schemat wpisu w cache (v2 = z klubem)
     }
