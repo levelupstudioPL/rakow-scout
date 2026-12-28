@@ -261,12 +261,17 @@ function CurMin({ p, compact = false }) {
 const _clubFold = (x) => _gFold(x).replace(/\b(fc|fk|sk|nk|kf|cf|sc|ac|if|bk|ik|ff|club|klub)\b/g, " ").replace(/\s+/g, " ").trim();
 function clubNow(p) {
   if (!p) return null;
-  const cur = p.club_tm || p.team_cur || null;
-  const lg = p.club_tm ? (p.club_tm_lg || null) : (p.lg_cur || null);
+  // Bieżący sezon StatsBomb jest pewniejszy (ta sama pisownia klubów co w danych);
+  // Transfermarkt tylko gdy zawodnika nie ma w żadnej lidze z danych.
+  const useTm = !p.team_cur && !!p.club_tm;
+  const cur = p.team_cur || p.club_tm || null;
+  const lg = useTm ? (p.club_tm_lg || null) : (p.lg_cur || null);
   const a = _clubFold(cur), b = _clubFold(p.team);
-  const moved = !!(cur && b && a && !(a.includes(b) || b.includes(a)));
+  const ta = new Set(a.split(" ").filter((w) => w.length >= 4));
+  const shared = b.split(" ").some((w) => w.length >= 4 && ta.has(w));
+  const moved = !!(cur && b && a && !(a.includes(b) || b.includes(a) || shared));
   const unknownGone = !cur && p.min_now === 0 && !p.team_cur;
-  return { cur, lg, moved, unknownGone, src: p.club_tm ? "Transfermarkt" : (p.team_cur ? "StatsBomb (bieżący sezon)" : null) };
+  return { cur, lg, moved, unknownGone, src: useTm ? "Transfermarkt" : (p.team_cur ? "StatsBomb (bieżący sezon)" : null) };
 }
 function ClubNow({ p }) {
   const c = clubNow(p);
