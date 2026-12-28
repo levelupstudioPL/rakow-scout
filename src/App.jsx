@@ -264,7 +264,10 @@ function clubNow(p) {
   // Bieżący sezon StatsBomb jest pewniejszy (ta sama pisownia klubów co w danych);
   // Transfermarkt tylko gdy zawodnika nie ma w żadnej lidze z danych.
   const useTm = !p.team_cur && !!p.club_tm;
-  const cur = p.team_cur || p.club_tm || null;
+  const TM_SPECIAL = { "without club": "bez klubu", "retired": "zakończył karierę", "unknown": null, "career break": "przerwa w karierze" };
+  const tmKey = String(p.club_tm || "").trim().toLowerCase();
+  const tmName = tmKey in TM_SPECIAL ? TM_SPECIAL[tmKey] : p.club_tm;
+  const cur = p.team_cur || tmName || null;
   const lg = useTm ? (p.club_tm_lg || null) : (p.lg_cur || null);
   const a = _clubFold(cur), b = _clubFold(p.team);
   const ta = new Set(a.split(" ").filter((w) => w.length >= 4));
